@@ -41,6 +41,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#101012",
   colorScheme: "dark",
+  // Full-bleed portrait films run under notches and home indicators; layout
+  // compensates with env(safe-area-inset-*).
+  viewportFit: "cover",
 };
 
 /**

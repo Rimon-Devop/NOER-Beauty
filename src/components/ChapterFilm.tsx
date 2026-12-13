@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import { useEffect, useRef } from "react";
 import type { Product } from "@/data/products";
-import { afterPageLoad, ensureGsap, MOTION_QUERIES } from "@/lib/gsap";
+import { afterPageLoad, ensureGsap, MOTION_QUERIES, PORTRAIT_MEDIA, prefersLightMedia } from "@/lib/gsap";
 import { VideoScrubber } from "@/lib/videoScrubber";
 
 /**
@@ -14,10 +14,18 @@ import { VideoScrubber } from "@/lib/videoScrubber";
  * paused <video> that is only given a source when motion is allowed and the
  * chapter is active or adjacent.
  *
- * With motion allowed, the chapter stage is pinned for ~200vh (desktop) or
- * ~150vh (compact) and scroll progress is mapped to film frames through
- * VideoScrubber. Text is never part of the media: it lives in the server-
- * rendered chapter markup and only receives a short entrance reveal.
+ * With motion allowed, the chapter stage is pinned for ~200vh (desktop),
+ * ~160vh (portrait phones) or ~150vh (landscape phones) and scroll progress is
+ * mapped to film frames through VideoScrubber. Text is never part of the
+ * media: it lives in the server-rendered chapter markup and only receives a
+ * short entrance reveal.
+ *
+ * Media is chosen before anything is requested. Portrait phones get the 9:16
+ * film and poster; everything else gets the 16:9 film and poster. The poster
+ * is art-directed with <picture>, so only one is downloaded, and the film URL
+ * is picked inside the matchMedia context, so rotating the device aborts the
+ * old film and loads the other one. Desktop and mobile films are never
+ * fetched together.
  */
 export function ChapterFilm({ product, priority = false }: { product: Product; priority?: boolean }) {
   const mediaRef = useRef<HTMLDivElement>(null);
@@ -38,18 +46,21 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
     const mm = gsap.matchMedia();
 
     mm.add(MOTION_QUERIES, (context) => {
-      const { desktop, reduced } = context.conditions as Record<keyof typeof MOTION_QUERIES, boolean>;
+      const { desktop, portrait, reduced } = context.conditions as Record<keyof typeof MOTION_QUERIES, boolean>;
 
-      if (reduced) {
+      // Reduced motion, Save-Data and 2G connections: static posters in
+      // normal document flow, no pinning, and no film download.
+      if (reduced || prefersLightMedia()) {
         section.dataset.motion = "static";
         return;
       }
       section.dataset.motion = "scrub";
       section.dataset.film = "idle";
+      section.dataset.filmVariant = portrait ? "portrait" : "landscape";
 
       let alive = true;
       const scrubber = new VideoScrubber(video, {
-        src: product.media.film,
+        src: portrait ? product.media.mobileFilm : product.media.film,
         onStatus: (status) => {
           section.dataset.film = status;
         },
@@ -61,7 +72,7 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
         },
       });
 
-      const travel = () => window.innerHeight * (desktop ? 2 : 1.5);
+      const travel = () => window.innerHeight * (desktop ? 2 : portrait ? 1.6 : 1.5);
       const state = { progress: 0 };
 
       // Pinned stage: progress 0→1 across the pin maps to frame 0→last.
@@ -86,16 +97,28 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
         // Restrained depth: the frame settles from a 4% push-in, the copy drifts a few px.
         timeline.fromTo(frame, { scale: 1.04 }, { scale: 1, duration: 1 }, 0);
         timeline.fromTo(content, { y: 0 }, { y: () => -window.innerHeight * 0.025, duration: 1 }, 0);
+      } else if (portrait) {
+        // Same push-in on phones; the editorial overlay stays anchored.
+        timeline.fromTo(frame, { scale: 1.035 }, { scale: 1, duration: 1 }, 0);
       }
 
       // Load only the active and adjacent films: begin when the chapter is
       // within one viewport, and never before the page itself has loaded.
+      // On phones and tablets, films outside that window are released again
+      // so at most the active and adjacent films stay decoded in memory.
       ScrollTrigger.create({
         trigger: section,
         start: "top bottom+=100%",
         end: "bottom top-=100%",
         onToggle: (self) => {
-          if (!self.isActive) return;
+          if (!self.isActive) {
+            if (!desktop) {
+              scrubber.unload();
+              delete section.dataset.frame;
+              delete section.dataset.frameIndex;
+            }
+            return;
+          }
           afterPageLoad().then(() => {
             if (alive) scrubber.load();
           });
@@ -134,6 +157,7 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
         delete section.dataset.film;
         delete section.dataset.frame;
         delete section.dataset.frameIndex;
+        delete section.dataset.filmVariant;
       };
     });
 
@@ -141,20 +165,21 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
       mm.revert();
       delete section.dataset.motion;
     };
-  }, [product.media.film]);
+  }, [product.media.film, product.media.mobileFilm]);
+
+  // Art-directed poster: exactly one of the two is downloaded. Posters are
+  // already sized to their film, so they bypass the derivative loader.
+  const posterBase = { alt: "", fill: true, sizes: "100vw", unoptimized: true } as const;
+  const { props: mobilePoster } = getImageProps({ ...posterBase, src: product.media.mobileFilmPoster });
+  const { props: desktopPoster } = getImageProps({ ...posterBase, src: product.media.filmPoster, priority });
 
   return (
     <div ref={mediaRef} className="chapter__media">
       <div className="chapter__frame">
-        <Image
-          className="chapter__poster"
-          src={product.media.filmPoster}
-          alt=""
-          fill
-          sizes="100vw"
-          priority={priority}
-          style={{ objectPosition: `var(--film-focus, ${product.focus})` }}
-        />
+        <picture>
+          <source media={PORTRAIT_MEDIA} srcSet={mobilePoster.srcSet ?? mobilePoster.src} sizes={mobilePoster.sizes} />
+          <img {...desktopPoster} className="chapter__poster" alt="" />
+        </picture>
         <video
           ref={videoRef}
           className="chapter__video"
@@ -165,7 +190,6 @@ export function ChapterFilm({ product, priority = false }: { product: Product; p
           tabIndex={-1}
           disablePictureInPicture
           disableRemotePlayback
-          style={{ objectPosition: `var(--film-focus, ${product.focus})` }}
         />
       </div>
       <div className="chapter__scrim" aria-hidden="true" />

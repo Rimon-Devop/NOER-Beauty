@@ -25,6 +25,8 @@
 
   --inset: clamp(24px, 6vw, 112px);
   --header-h: 72px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --heading: clamp(48px, 5vw, 88px);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -33,9 +35,16 @@
   --rule-light: rgba(29, 26, 23, 0.18);
 }
 
+/* Notched phones in landscape: keep content clear of the sensor housing. */
+@supports (padding: max(0px)) {
+  :root {
+    --inset: max(clamp(24px, 6vw, 112px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
 @media (max-width: 719.98px) {
   :root {
-    --header-h: 60px;
+    --header-h: calc(56px + var(--safe-top));
   }
 }
 
@@ -361,6 +370,7 @@ ul[tabindex="-1"]:focus-visible {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   height: var(--header-h);
+  padding-top: var(--safe-top);
   padding-inline: var(--inset);
   color: var(--bone);
   transition: color 0.6s var(--ease-out);
@@ -513,11 +523,62 @@ ul[tabindex="-1"]:focus-visible {
     display: none;
   }
 
+  /* Phones: the active chapter name over five hairline segments. */
   .chapter-index__compact {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+  }
+
+  .chapter-index__compact-label {
     display: flex;
-    gap: 10px;
+    gap: 8px;
+    min-height: 1em;
     font-size: 10px;
-    opacity: 0.8;
+    letter-spacing: 0.2em;
+    opacity: 0.85;
+  }
+
+  .chapter-index__segments {
+    display: flex;
+    gap: 4px;
+  }
+
+  .chapter-index__segment {
+    position: relative;
+    display: block;
+    width: 14px;
+    height: 1px;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 26%, transparent);
+  }
+
+  .chapter-index__segment[data-current] {
+    width: 22px;
+  }
+
+  .site-header .wordmark {
+    font-size: 19px;
+  }
+
+  .menu-button {
+    gap: 12px;
+  }
+}
+
+/* Smallest phones: the icon alone carries the control; the word stays for assistive tech. */
+@media (max-width: 374.98px) {
+  .menu-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .site-header .wordmark {
+    font-size: 18px;
   }
 }
 
@@ -952,6 +1013,7 @@ ul[tabindex="-1"]:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: var(--film-focus, 50% 50%);
 }
 
 .chapter__video {
@@ -1068,69 +1130,160 @@ ul[tabindex="-1"]:focus-visible {
     linear-gradient(180deg, rgba(var(--scrim-rgb), 0.42) 0%, rgba(var(--scrim-rgb), 0) 16%);
 }
 
-/* Compact portrait: intact 16:9 film on top, copy stacked beneath. */
+/* Portrait phones and tablets: dedicated 9:16 films, full bleed.
+   The stage uses the large viewport so the frame never jumps when the browser
+   toolbar slides; the copy is lifted by the toolbar's height (lvh - svh) so it
+   is always clear of browser chrome and the home indicator. The long
+   description lives in the Discover dialog. */
 @media (max-width: 899.98px) and (orientation: portrait) {
-  .chapter__stage {
-    display: flex;
-    flex-direction: column;
-    padding-top: var(--header-h);
+  .chapter {
+    --overlay-bottom: calc(var(--safe-bottom) + clamp(22px, 4.2svh, 40px));
   }
 
-  .chapter__media {
-    position: relative;
-    inset: auto;
-    flex: none;
-    width: 100%;
-    aspect-ratio: 16 / 9;
+  @supports (height: 100lvh) {
+    .chapter {
+      --overlay-bottom: calc(100lvh - 100svh + var(--safe-bottom) + clamp(22px, 4.2svh, 40px));
+    }
+
+    .chapter__stage {
+      height: 100lvh;
+    }
   }
 
-  .chapter__scrim {
-    display: none;
+  .chapter__poster,
+  .chapter__video {
+    object-position: var(--film-focus-mobile, 60% 50%);
+  }
+
+  .chapter__frame {
+    transform-origin: 60% 38%;
+  }
+
+  /* Film layer: a soft band under the header and a broad, faint lift at the
+     foot so the overlay scrim below has no visible upper edge. */
+  .chapter__scrim,
+  .chapter[data-product="glace"] .chapter__scrim {
+    background:
+      linear-gradient(0deg, rgba(var(--scrim-rgb), calc(var(--scrim-a) * 0.45)) 0%, rgba(var(--scrim-rgb), 0) 62%),
+      linear-gradient(180deg, rgba(var(--scrim-rgb), 0.5) 0%, rgba(var(--scrim-rgb), 0) calc(var(--header-h) + 64px));
+  }
+
+  /* Legibility scrim, sized by the overlay itself: full strength from the
+     foot of the stage up to the eyebrow, then a short fade above it. Tying it
+     to the copy's real height keeps small type readable over bright passages
+     (Aure's bottle, Glace's ice, Encre's skin) at every width. */
+  .chapter {
+    --scrim-lead: 112px;
+  }
+
+  .chapter[data-product="aure"] {
+    --scrim-a: 0.86;
+  }
+
+  .chapter[data-product="glace"] {
+    --scrim-a: 0.88;
+  }
+
+  .chapter[data-product="soie"] {
+    --scrim-a: 0.92;
+  }
+
+  .chapter[data-product="encre"] {
+    --scrim-a: 0.88;
+  }
+
+  .chapter__content::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--scrim-lead));
+    bottom: calc(-1 * var(--overlay-bottom));
+    left: calc(-1 * var(--inset));
+    width: 100vw;
+    background: linear-gradient(
+      0deg,
+      rgba(var(--scrim-rgb), var(--scrim-a)) 0%,
+      rgba(var(--scrim-rgb), var(--scrim-a)) calc(100% - var(--scrim-lead) + 6px),
+      rgba(var(--scrim-rgb), calc(var(--scrim-a) * 0.62)) calc(100% - var(--scrim-lead) * 0.55),
+      rgba(var(--scrim-rgb), calc(var(--scrim-a) * 0.22)) calc(100% - var(--scrim-lead) * 0.22),
+      rgba(var(--scrim-rgb), 0) 100%
+    );
+    pointer-events: none;
   }
 
   .chapter__content {
-    position: relative;
-    inset: auto;
-    flex: 1;
+    inset: auto var(--inset) var(--overlay-bottom);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 16px;
     width: auto;
-    padding: clamp(20px, 4svh, 48px) var(--inset) clamp(20px, 3svh, 40px);
-    justify-content: flex-start;
+    max-width: 520px;
+    padding-top: 0;
   }
 
-  .chapter__copy {
-    max-width: 44ch;
+  .chapter__eyebrow,
+  .chapter__title,
+  .chapter__tagline {
+    flex: 0 0 100%;
   }
-}
 
-@media (max-width: 899.98px) and (orientation: portrait) and (min-width: 600px) {
-  .chapter__content {
-    justify-content: center;
+  .chapter__eyebrow {
+    gap: 12px;
   }
-}
 
-/* Very short portrait screens: keep the whole chapter inside one pinned viewport. */
-@media (max-width: 899.98px) and (orientation: portrait) and (max-height: 700px) {
-  .chapter__content {
-    padding-top: 18px;
-    padding-bottom: 14px;
+  .chapter__eyebrow-rule {
+    width: 24px;
   }
 
   .chapter__title {
-    margin-top: 10px;
-    font-size: 40px;
+    margin-top: 12px;
+    font-size: clamp(36px, 10.6vw, 48px);
+    line-height: 1;
   }
 
   .chapter__tagline {
     margin-top: 8px;
-    font-size: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+    font-size: clamp(20px, 5.6vw, 24px);
   }
 
   .chapter__copy {
-    margin-top: 10px;
+    display: none;
   }
 
+  /* Size and price inline; labels stay available to assistive technology. */
   .chapter .spec {
-    margin-top: 12px;
+    align-items: baseline;
+    margin-top: 14px;
+    border: 0;
+  }
+
+  .chapter .spec > div {
+    display: flex;
+    align-items: baseline;
+    padding: 0 14px 0 0;
+  }
+
+  .chapter .spec > div + div {
+    padding-left: 14px;
+  }
+
+  .chapter .spec dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chapter .spec dd {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1;
   }
 
   .chapter__actions {
@@ -1139,19 +1292,47 @@ ul[tabindex="-1"]:focus-visible {
 
   .chapter .button {
     min-height: 44px;
+    padding: 0 18px;
+    font-size: 10px;
   }
 
-  .chapter__copy {
-    font-size: 14px;
-    line-height: 1.6;
+  .chapter .button__rule {
+    display: none;
+  }
+}
+
+/* Narrowest phones: the control takes its own full-width row. */
+@media (max-width: 359.98px) and (orientation: portrait) {
+  .chapter__actions {
+    flex: 0 0 100%;
   }
 
-  .chapter .spec > div {
-    padding-block: 8px;
+  .chapter .button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Short portrait screens: tighter rhythm so the film keeps most of the frame. */
+@media (max-width: 899.98px) and (orientation: portrait) and (max-height: 700px) {
+  .chapter {
+    --scrim-lead: 84px;
   }
 
-  .chapter .spec dd {
+  .chapter__title {
+    margin-top: 8px;
+    font-size: clamp(32px, 9.4vw, 40px);
+  }
+
+  .chapter__tagline {
+    margin-top: 6px;
+    padding-bottom: 12px;
     font-size: 19px;
+  }
+
+  .chapter .spec,
+  .chapter__actions {
+    margin-top: 10px;
   }
 }
 

@@ -34,6 +34,10 @@ export interface Product {
     film: string;
     /** Frame 0 extracted from the film; shown until a decoded frame is ready. */
     filmPoster: string;
+    /** Short-GOP transcode of the 9:16 mobile.mp4, scrubbed in portrait mode. */
+    mobileFilm: string;
+    /** 720 × 1280 poster for the portrait film. */
+    mobileFilmPoster: string;
     /** Original 1600 × 2000 product still. */
     master: string;
     /** Final frame of the ritual film (1920 × 1080). */
@@ -48,6 +52,8 @@ export interface Product {
    * so the product and face stay in frame as the aspect ratio changes.
    */
   focus: string;
+  /** object-position for the 9:16 film on portrait phones (cover crop trims the sides). */
+  mobileFocus: string;
   /** object-position for the narrow intro panel crop of the master still. */
   introFocus: string;
 }
@@ -56,6 +62,8 @@ export interface Product {
 const media = (slug: ProductSlug, master: string) => ({
   film: asset(`/media/${slug}/scrub.mp4`),
   filmPoster: asset(`/media/${slug}/video-poster.webp`),
+  mobileFilm: asset(`/media/${slug}/mobile-scrub.mp4`),
+  mobileFilmPoster: asset(`/media/${slug}/mobile-poster.webp`),
   master: asset(`/media/masters/${master}`),
   ritual: asset(`/media/${slug}/end.webp`),
 });
@@ -80,6 +88,7 @@ export const products: readonly Product[] = [
       ritual: "A woman with her eyes closed, a trace of golden serum resting on her cheek.",
     },
     focus: "62% 50%",
+    mobileFocus: "78% 50%",
     introFocus: "50% 58%",
   },
   {
@@ -101,6 +110,7 @@ export const products: readonly Product[] = [
       ritual: "A woman with her eyes closed as a cool, translucent ribbon of concentrate crosses her cheek.",
     },
     focus: "60% 50%",
+    mobileFocus: "72% 50%",
     introFocus: "50% 58%",
   },
   {
@@ -121,6 +131,7 @@ export const products: readonly Product[] = [
       ritual: "A woman with her eyes closed, a length of ivory silk drawn softly along her jaw.",
     },
     focus: "64% 50%",
+    mobileFocus: "64% 50%",
     introFocus: "50% 58%",
   },
   {
@@ -142,6 +153,7 @@ export const products: readonly Product[] = [
       ritual: "Close view of a brown eye as the mascara wand sweeps through the upper lashes.",
     },
     focus: "58% 50%",
+    mobileFocus: "74% 50%",
     introFocus: "8% 58%",
   },
 ];

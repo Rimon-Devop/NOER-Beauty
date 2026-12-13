@@ -46,6 +46,8 @@ export class VideoScrubber {
   private status: ScrubberStatus = "idle";
   private totalFrames = 0;
   private targetFrame = 0;
+  /** Last requested progress; resolved to a frame once the duration is known. */
+  private targetProgress = 0;
   private shownFrame = -1;
   private pendingFrame = -1;
   private seeking = false;
@@ -109,10 +111,35 @@ export class VideoScrubber {
 
   /** Request the frame for a progress value between 0 and 1. */
   setProgress(progress: number): void {
-    const p = Math.min(1, Math.max(0, progress));
-    const frames = this.totalFrames || 1;
-    this.targetFrame = Math.round(p * (frames - 1));
+    this.targetProgress = Math.min(1, Math.max(0, progress));
+    this.resolveTarget();
     this.pump();
+  }
+
+  /**
+   * Release the decoded film and its Blob URL but keep the instance usable:
+   * a later load() fetches it again (normally from the HTTP cache). Used to
+   * bound memory on phones, where only the active and adjacent films stay
+   * resident. Aborts an in-flight download.
+   */
+  unload(): void {
+    if (this.destroyed || this.status === "idle") return;
+    this.abort?.abort();
+    this.abort = null;
+    if (this.seekTimer) clearTimeout(this.seekTimer);
+    this.seekTimer = null;
+    const v = this.video;
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = null;
+    this.totalFrames = 0;
+    this.shownFrame = -1;
+    this.pendingFrame = -1;
+    this.seeking = false;
+    this.firstFrameShown = false;
+    this.setStatus("idle");
   }
 
   destroy(): void {
@@ -137,6 +164,12 @@ export class VideoScrubber {
     v.load();
   }
 
+  // Progress requested before metadata (a jump, a rotation, a reload
+  // mid-chapter) must not collapse to frame 0 while totalFrames is unknown.
+  private resolveTarget() {
+    this.targetFrame = this.totalFrames ? Math.round(this.targetProgress * (this.totalFrames - 1)) : 0;
+  }
+
   private setStatus(status: ScrubberStatus) {
     if (this.status === status) return;
     this.status = status;
@@ -150,12 +183,13 @@ export class VideoScrubber {
       return;
     }
     this.totalFrames = Math.max(1, Math.round(duration * this.opts.fps));
+    this.resolveTarget();
     this.setStatus("ready");
     this.pump();
   };
 
   private handleError = () => {
-    if (this.destroyed) return;
+    if (this.destroyed || this.status === "idle") return;
     this.setStatus("error");
   };
 
