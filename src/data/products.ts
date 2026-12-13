@@ -6,6 +6,8 @@
  * not offers for sale and make no efficacy claims.
  */
 
+import { asset } from "@/lib/paths";
+
 export type ProductSlug = "aure" | "glace" | "soie" | "encre";
 
 export type ChapterTheme = "dark" | "light";
@@ -50,11 +52,12 @@ export interface Product {
   introFocus: string;
 }
 
+// All media URLs carry the deployment base path (e.g. /NOER-Beauty on GitHub Pages).
 const media = (slug: ProductSlug, master: string) => ({
-  film: `/media/${slug}/scrub.mp4`,
-  filmPoster: `/media/${slug}/video-poster.webp`,
-  master: `/media/masters/${master}`,
-  ritual: `/media/${slug}/end.webp`,
+  film: asset(`/media/${slug}/scrub.mp4`),
+  filmPoster: asset(`/media/${slug}/video-poster.webp`),
+  master: asset(`/media/masters/${master}`),
+  ritual: asset(`/media/${slug}/end.webp`),
 });
 
 export const products: readonly Product[] = [

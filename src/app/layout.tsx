@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { asset } from "@/lib/paths";
 import "./globals.css";
 
 const serif = Cormorant_Garamond({
@@ -18,7 +19,10 @@ const sans = Manrope({
   fallback: ["Helvetica Neue", "Arial", "sans-serif"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+// Origin only; the base path is added to individual URLs via asset().
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.NODE_ENV === "production" ? "https://rimon-devop.github.io" : "http://localhost:3000");
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -28,7 +32,8 @@ export const metadata: Metadata = {
   openGraph: {
     title: "NOÉR — Beauty in its elements",
     description: "Four rituals. One universe. A cinematic portfolio concept for a fictional beauty brand.",
-    images: [{ url: "/media/masters/model-master.webp", width: 1600, height: 2000, alt: "NOÉR campaign portrait" }],
+    url: asset("/"),
+    images: [{ url: asset("/media/masters/model-master.webp"), width: 1600, height: 2000, alt: "NOÉR campaign portrait" }],
     type: "website",
   },
 };
