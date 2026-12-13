@@ -2,14 +2,17 @@
   "name": "noer-beauty",
   "version": "0.1.0",
   "private": true,
-  "description": "NOÉR — Beauty in its elements. A fictional, cinematic luxury beauty portfolio concept.",
+  "description": "NO\u00c9R \u2014 Beauty in its elements. A fictional, cinematic luxury beauty portfolio concept.",
   "scripts": {
+    "predev": "node scripts/build-images.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/build-images.mjs",
     "build": "next build",
     "preview": "node scripts/serve-export.cjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run build",
+    "images": "node scripts/build-images.mjs"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -26,6 +29,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.1",
+    "sharp": "0.35.6",
     "typescript": "6.0.3"
   }
 }

@@ -19,8 +19,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   images: {
-    // GitHub Pages has no image optimisation server; serve the WebP sources as-is.
-    unoptimized: true,
+    // GitHub Pages has no image optimisation server. A custom loader maps each
+    // requested width onto WebP derivatives generated at build time
+    // (scripts/build-images.mjs, src/lib/imageLoader.ts).
+    loader: "custom",
+    loaderFile: "./src/lib/imageLoader.ts",
+    deviceSizes: [480, 640, 828, 1080, 1280, 1600],
+    imageSizes: [320],
   },
   env: {
     // Inlined into server and client bundles so public asset URLs can be prefixed (src/lib/paths.ts).
