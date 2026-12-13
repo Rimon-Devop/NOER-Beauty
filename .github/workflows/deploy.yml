@@ -71,6 +71,8 @@ jobs:
           for slug in aure glace soie encre; do
             test -f "out/media/${slug}/scrub.mp4"
             test -f "out/media/${slug}/video-poster.webp"
+            test -f "out/media/${slug}/mobile-scrub.mp4"
+            test -f "out/media/${slug}/mobile-poster.webp"
             test -f "out/media/${slug}/end.webp"
             test -f "out/media/masters/${slug}-master.webp"
           done
@@ -79,6 +81,12 @@ jobs:
           fi
           grep -q "\"${BASE_PATH}/_next/static/" out/index.html
           grep -q "${BASE_PATH}/media/aure/scrub.mp4" out/index.html
+          grep -q "${BASE_PATH}/media/aure/mobile-scrub.mp4" out/index.html
+          # Every image URL in the page (src and srcSet, including generated
+          # derivatives) must exist in the export.
+          grep -oE "${BASE_PATH}/media/[^\" ,]+\.webp" out/index.html | sort -u | while read -r url; do
+            test -f "out${url#"$BASE_PATH"}" || { echo "::error::Missing ${url}"; exit 1; }
+          done
           # No public asset may be referenced from the domain root.
           if grep -qE '(src|href|srcSet)="/(media|_next)/' out/index.html; then
             echo "::error::Root-relative asset URL in out/index.html (missing base path ${BASE_PATH})"
