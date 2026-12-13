@@ -17,7 +17,7 @@ export function CinematicChapter({ product }: { product: Product }) {
       data-theme={product.theme}
       aria-labelledby={titleId}
       tabIndex={-1}
-      style={{ "--film-focus": product.focus } as CSSProperties}
+      style={{ "--film-focus": product.focus, "--film-focus-mobile": product.mobileFocus } as CSSProperties}
     >
       <div className="chapter__stage">
         <ChapterFilm product={product} />

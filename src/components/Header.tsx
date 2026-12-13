@@ -50,7 +50,8 @@ export function Header() {
     if (!nav) return;
     const fills = chapters.map((c) => ({
       section: document.getElementById(c.id),
-      fill: nav.querySelector<HTMLElement>(`[data-progress-fill="${c.id}"]`),
+      // Full index on wide screens, compact segments on phones.
+      fill: [...nav.querySelectorAll<HTMLElement>(`[data-progress-fill="${c.id}"]`)],
     }));
     let bounds: { top: number; span: number }[] = [];
     let frame = 0;
@@ -70,9 +71,12 @@ export function Header() {
       const y = window.scrollY;
       fills.forEach(({ fill }, i) => {
         const b = bounds[i];
-        if (!fill || !b) return;
+        if (!b) return;
         const p = Math.min(1, Math.max(0, (y - b.top) / b.span));
-        fill.style.transform = `scaleX(${p.toFixed(4)})`;
+        const transform = `scaleX(${p.toFixed(4)})`;
+        fill.forEach((el) => {
+          el.style.transform = transform;
+        });
       });
     };
     const onScroll = () => {
@@ -126,13 +130,26 @@ export function Header() {
               );
             })}
           </ol>
-          <p className="chapter-index__compact label" aria-hidden="true">
-            {activeChapter ? (
-              <>
-                <span>{activeChapter.index}</span> <span>{activeChapter.label}</span>
-              </>
-            ) : null}
-          </p>
+          <div className="chapter-index__compact" aria-hidden="true">
+            <p className="label chapter-index__compact-label">
+              {activeChapter ? (
+                <>
+                  <span>{activeChapter.index}</span> <span>{activeChapter.label}</span>
+                </>
+              ) : null}
+            </p>
+            <span className="chapter-index__segments">
+              {chapters.map((chapter) => (
+                <span
+                  key={chapter.id}
+                  className="chapter-index__segment"
+                  data-current={chapter.id === activeId ? "true" : undefined}
+                >
+                  <span className="chapter-index__fill" data-progress-fill={chapter.id} />
+                </span>
+              ))}
+            </span>
+          </div>
         </nav>
 
         <button
