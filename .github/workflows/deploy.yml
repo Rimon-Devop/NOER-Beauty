@@ -1,0 +1,104 @@
+# Build the Next.js static export and publish it to GitHub Pages.
+#
+# One-time repository setting: Settings → Pages → Build and deployment →
+# Source: "GitHub Actions". With "Deploy from a branch", Pages runs Jekyll on
+# the raw repository instead and shows README.md.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: read the repository, write to Pages, and mint the OIDC
+# token that actions/deploy-pages uses to authenticate the deployment.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; let an in-progress production deploy finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  # Project-site path, case-sensitive. next.config.ts defaults to the same value
+  # for production builds; it is restated here so the export check can assert it.
+  BASE_PATH: /NOER-Beauty
+
+jobs:
+  build:
+    name: Validate and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build static export
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ env.BASE_PATH }}
+          NEXT_PUBLIC_SITE_URL: https://rimon-devop.github.io
+        run: npm run build
+
+      - name: Verify export
+        run: |
+          set -euo pipefail
+          test -f out/index.html
+          test -f out/404.html
+          test -d out/_next/static
+          for slug in aure glace soie encre; do
+            test -f "out/media/${slug}/scrub.mp4"
+            test -f "out/media/${slug}/video-poster.webp"
+            test -f "out/media/${slug}/end.webp"
+            test -f "out/media/masters/${slug}-master.webp"
+          done
+          if [ "${{ steps.pages.outputs.base_path }}" != "$BASE_PATH" ]; then
+            echo "::warning::Pages reports base path '${{ steps.pages.outputs.base_path }}' but the build uses '$BASE_PATH'"
+          fi
+          grep -q "\"${BASE_PATH}/_next/static/" out/index.html
+          grep -q "${BASE_PATH}/media/aure/scrub.mp4" out/index.html
+          # No public asset may be referenced from the domain root.
+          if grep -qE '(src|href|srcSet)="/(media|_next)/' out/index.html; then
+            echo "::error::Root-relative asset URL in out/index.html (missing base path ${BASE_PATH})"
+            exit 1
+          fi
+          echo "Export OK: $(find out -type f | wc -l) files, $(du -sh out | cut -f1)"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: out
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

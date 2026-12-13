@@ -16,15 +16,15 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Development serves the site at the root.
 
 | Script | Purpose |
 | --- | --- |
 | `npm run dev` | Development server |
 | `npm run lint` | ESLint (flat config, `eslint-config-next` core-web-vitals and TypeScript rules) |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build |
+| `npm run build` | Static export to `out/` under the `/NOER-Beauty` base path |
+| `npm run preview` | Serve `out/` at http://localhost:3100/NOER-Beauty/, the way GitHub Pages does |
 | `npm run check` | Lint, typecheck and build in sequence |
 
 ## Experience
@@ -56,6 +56,7 @@ src/
     videoScrubber.ts   progress → frame seek scheduler (coalesced, non-overlapping)
     gsap.ts            plugin registration, matchMedia queries, page-load gate
     navigation.ts      anchor navigation (smooth / cut / focus / history)
+    paths.ts           asset() — prefixes public URLs with the deployment base path
     scrollLock.ts      reference-counted scroll lock for the menu and dialog
   components/
     Intro, IntroMotion            chapter 0 markup + client choreography
@@ -63,6 +64,8 @@ src/
     Collection, CollectionGrid    chapter 5
     Header, SiteMenu, ProductDialog, Footer, AnchorLink, RevealGroup, ScrollManager
 scripts/qa/run-qa.cjs             browser QA suite (Playwright)
+scripts/serve-export.cjs          local static server for out/ under the base path
+.github/workflows/deploy.yml      GitHub Pages build and deployment
 ```
 
 - Server components by default. Animation lives in small client components that attach to server-rendered markup. Copy is never baked into media.
@@ -131,11 +134,11 @@ Runtime asset use:
 Run the browser suite against a production server. It requires Playwright with Chromium on the machine; Playwright is deliberately not a project dependency.
 
 ```bash
-npm run build && npm start -- -p 3100
+npm run build && npm run preview
 ```
 
 ```bash
-QA_URL=http://localhost:3100 node scripts/qa/run-qa.cjs
+QA_URL=http://localhost:3100/NOER-Beauty/ node scripts/qa/run-qa.cjs
 ```
 
 Screenshots and `qa-report.json` are written to `qa-output/`, which is git-ignored.
@@ -152,15 +155,17 @@ The suite covers:
 - Horizontal overflow
 - Reduced motion, film failure (MP4 requests aborted), no JavaScript, and a simulated slow network
 - Local LCP and CLS
+- Every same-origin request: it must succeed and stay under the base path. All runtime media files are checked over HTTP.
 
 ### Latest results
 
-All results come from headless Chromium in a Linux container: no GPU, a local production server.
+All results come from headless Chromium in a Linux container (no GPU), against the static export served at `/NOER-Beauty/` by `npm run preview`.
 
-- **Static checks:** `npm run lint`, `npm run typecheck` and `npm run build` all pass.
-- **Browser suite:** 78 of 78 checks passed.
-- **In-page seek latency:** 23–25 ms median, 34–40 ms p95, 51 ms worst sample.
-- **Lab Core Web Vitals:** LCP 68 ms unthrottled and 660 ms under a simulated 1.6 Mbps / 150 ms network. CLS 0.
+- **Static checks:** `npm run lint`, `npm run typecheck` and `npm run build` all pass, including in a clean clone with `npm ci`.
+- **Browser suite:** 86 of 86 checks passed.
+- **Requests:** no failed or out-of-base-path requests.
+- **In-page seek latency:** 24–27 ms median, 35–40 ms p95, 42 ms worst sample.
+- **Lab Core Web Vitals:** LCP 60 ms unthrottled and 3.6 s under a simulated 1.6 Mbps / 150 ms network. CLS 0. See Known limitations for the slow-network figure.
 
 These are lab numbers, not field measurements.
 
@@ -173,11 +178,35 @@ These are lab numbers, not field measurements.
   - Glace's packaging accent is inconsistent between the film and the master still.
 - **Browser coverage:** only Chromium was available for automated testing. Firefox, desktop Safari, iOS Safari and Android Chrome have not been tested, and real-device scrubbing smoothness is unmeasured. Safari's seek behaviour in particular should be checked on hardware.
 - **Narrow screens:** these show the intact 16:9 film above the copy rather than a cropped full-bleed frame. Dedicated mobile films were not produced, by design.
+- **Static image delivery:** GitHub Pages has no image optimisation server, so `next/image` is unoptimised and serves the original WebP files. The intro's four 1600×2000 masters total about 475 KB. That is why lab LCP on a simulated 1.6 Mbps link is 3.6 s (it was 0.66 s with Next's optimiser). Unthrottled LCP is 60 ms. Build-time resized variants would recover this but are not implemented.
+- **Unused deployed files:** the original `desktop.mp4` masters and the `start.webp` and `poster.webp` stills are copied into the export (`public/` is published whole) but never requested at runtime.
 - **Field Core Web Vitals:** the LCP < 2.5 s, CLS < 0.1 and smooth-scrolling targets are unmeasured on real devices and networks.
 
 ## Deployment
 
-The site is a single static route plus Next.js image optimisation. It deploys to any Node.js host (`npm run build && npm start`) or to a platform with native Next.js support such as Vercel. Set `NEXT_PUBLIC_SITE_URL` to the production origin so Open Graph URLs are absolute. Nothing has been deployed.
+Production: https://rimon-devop.github.io/NOER-Beauty/
+
+The site is a fully static Next.js export (`output: "export"`) deployed to GitHub Pages by `.github/workflows/deploy.yml`.
+
+The workflow runs on every push to `main` and on manual dispatch. It:
+
+1. Installs dependencies with `npm ci`.
+2. Runs lint and type checking.
+3. Builds the export.
+4. Verifies the export: the films, posters, masters and `_next` assets are present, and no root-relative asset URLs remain.
+5. Uploads `out/` as a Pages artifact and deploys it with the official Pages actions.
+
+**One-time repository setting:** Settings → Pages → Build and deployment → **Source: GitHub Actions**. If the source is "Deploy from a branch", GitHub runs Jekyll on the raw repository and shows this README instead of the site.
+
+### Base path
+
+The site is a GitHub Pages *project* site, so it lives under `/NOER-Beauty`. This is case-sensitive and must match the repository name.
+
+- `next.config.ts` sets `basePath` for production builds. Next.js applies it to `/_next` scripts, CSS and fonts.
+- Public-folder URLs (`next/image` sources, `<video>` films fetched by the scroll engine, Open Graph images) do not get the base path automatically. They all go through `asset()` in `src/lib/paths.ts`.
+- To deploy at a domain root instead, build with `NEXT_PUBLIC_BASE_PATH=""` and set `NEXT_PUBLIC_SITE_URL` to the new origin.
+- `trailingSlash: true` emits directory-style `index.html` routes.
+- `public/.nojekyll` keeps the `_next/` directory intact if the export is ever published from a branch.
 
 ## Credits and licences
 

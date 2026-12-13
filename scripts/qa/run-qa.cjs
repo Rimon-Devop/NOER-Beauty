@@ -3,8 +3,8 @@
  * NOÉR browser QA. Requires Playwright with Chromium available on the machine
  * (it is intentionally not a project dependency) and a running server:
  *
- *   npm run build && npm start -- -p 3100
- *   QA_URL=http://localhost:3100 node scripts/qa/run-qa.cjs
+ *   npm run build && npm run preview          # serves ./out at /NOER-Beauty/
+ *   QA_URL=http://localhost:3100/NOER-Beauty/ node scripts/qa/run-qa.cjs
  *
  * Writes screenshots and qa-report.json to ./qa-output.
  */
@@ -12,7 +12,10 @@ const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 
-const BASE = process.env.QA_URL || "http://localhost:3100";
+const BASE = process.env.QA_URL || "http://localhost:3100/NOER-Beauty/";
+// Path every same-origin request must stay under (GitHub Pages project site).
+const BASE_URL = new URL(BASE);
+const BASE_PREFIX = BASE_URL.pathname.endsWith("/") ? BASE_URL.pathname : `${BASE_URL.pathname}/`;
 const OUT = path.resolve(process.env.QA_OUT || "qa-output");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -36,10 +39,26 @@ async function newPage(browser, viewport, extra = {}) {
     if (m.type() === "error") errors.push(m.text());
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  // Asset path audit: failed responses, and same-origin requests escaping the base path.
+  const badRequests = [];
+  const requested = new Set();
+  page.on("request", (req) => {
+    // blob: URLs are the films' in-memory object URLs (VideoScrubber), not network requests.
+    if (req.url().startsWith("blob:")) return;
+    const u = new URL(req.url());
+    if (u.origin !== BASE_URL.origin) return;
+    requested.add(u.pathname);
+    if (!u.pathname.startsWith(BASE_PREFIX)) badRequests.push(`outside base path: ${u.pathname}`);
+  });
+  page.on("response", (res) => {
+    if (res.url().startsWith("blob:")) return;
+    const u = new URL(res.url());
+    if (u.origin === BASE_URL.origin && res.status() >= 400) badRequests.push(`${res.status()}: ${u.pathname}`);
+  });
   await page.addInitScript(() => {
     window.__noerSeekLog = [];
   });
-  return { context, page, errors };
+  return { context, page, errors, badRequests, requested };
 }
 
 const sections = (page) =>
@@ -80,7 +99,7 @@ async function waitFilm(page, id, timeout = 15000) {
 }
 
 async function desktopSuite(browser) {
-  const { context, page, errors } = await newPage(browser, { width: 1440, height: 900 });
+  const { context, page, errors, badRequests, requested } = await newPage(browser, { width: 1440, height: 900 });
   await page.goto(BASE, { waitUntil: "load" });
   await sleep(3200);
   await page.screenshot({ path: path.join(OUT, "desktop-1440-00-intro.png") });
@@ -350,12 +369,46 @@ async function desktopSuite(browser) {
   });
   check("No horizontal overflow (desktop)", (await overflowX(page)) <= 0);
   check("No console errors (desktop suite)", errors.length === 0, errors.slice(0, 5));
+  check("All same-origin requests succeed and stay under the base path (desktop suite)", badRequests.length === 0, badRequests.slice(0, 10));
+  const reqList = [...requested];
+  const needed = [
+    ...["aure", "glace", "soie", "encre"].flatMap((s) => [`media/${s}/scrub.mp4`, `media/${s}/video-poster.webp`, `media/${s}/end.webp`]),
+    ...["aure", "glace", "soie", "encre"].map((s) => `media/masters/${s}-master.webp`),
+    "media/masters/model-eyes-open.webp",
+  ];
+  // Ritual frames load only when a dialog opens; this run opens Glace, Soie and Encre.
+  const missing = needed.filter((n) => n !== "media/aure/end.webp" && !reqList.includes(`${BASE_PREFIX}${n}`));
+  check("Films, posters, masters and opened ritual frames were requested under the base path", missing.length === 0, {
+    missing,
+    fonts: reqList.filter((r) => r.endsWith(".woff2")).length,
+    css: reqList.filter((r) => r.endsWith(".css")).length,
+    js: reqList.filter((r) => r.endsWith(".js")).length,
+  });
+  report.requested = reqList.sort();
+
+  // Every runtime asset must be served from the export under the base path.
+  const status = await page.evaluate(
+    async ([prefix, files]) =>
+      Promise.all(
+        files.map(async (f) => {
+          const r = await fetch(prefix + f, { method: "HEAD" });
+          return [f, r.status, r.headers.get("content-type")];
+        }),
+      ),
+    [BASE_PREFIX, [...needed, "media/masters/model-master.webp"]],
+  );
+  const notOk = status.filter(([, code]) => code !== 200);
+  check("All 18 runtime media files are served under the base path", notOk.length === 0 && status.length === 18, {
+    checked: status.length,
+    notOk,
+    types: [...new Set(status.map(([, , t]) => t))],
+  });
   report.seek.allDesktop = await page.evaluate(() => window.__noerSeekLog.length);
   await context.close();
 }
 
 async function viewportSuite(browser, name, viewport, opts = {}) {
-  const { context, page, errors } = await newPage(browser, viewport, opts);
+  const { context, page, errors, badRequests } = await newPage(browser, viewport, opts);
   await page.goto(BASE, { waitUntil: "load" });
   await sleep(3000);
   await page.screenshot({ path: path.join(OUT, `${name}-00-intro.png`) });
@@ -406,6 +459,7 @@ async function viewportSuite(browser, name, viewport, opts = {}) {
     await page.keyboard.press("Escape");
   }
   check(`${name}: no console errors`, errors.length === 0, errors.slice(0, 5));
+  check(`${name}: no failed or out-of-base-path requests`, badRequests.length === 0, badRequests.slice(0, 10));
   await context.close();
 }
 

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, type RefObject } from "react";
 import { brand, chapters, products } from "@/data/products";
 import { navigateTo } from "@/lib/navigation";
+import { asset } from "@/lib/paths";
 import { lockScroll, unlockScroll } from "@/lib/scrollLock";
 
 interface Props {
@@ -102,7 +103,7 @@ export function SiteMenu({ open, onClose, activeId, returnFocusRef }: Props) {
         </nav>
 
         <figure className="site-menu__portrait" aria-hidden="true">
-          <Image src="/media/masters/model-eyes-open.webp" alt="" fill sizes="(min-width: 900px) 28vw, 1px" />
+          <Image src={asset("/media/masters/model-eyes-open.webp")} alt="" fill sizes="(min-width: 900px) 28vw, 1px" />
         </figure>
       </div>
 
